@@ -1,3 +1,4 @@
+
 name: Build MBoard Android APK
 
 on:
@@ -5,7 +6,7 @@ on:
   push:
     branches: [main, master]
     paths:
-      - 'MBoard-Android-Port-Fixed.zip'
+      - '**.zip'
       - '.github/workflows/android.yml'
 
 permissions:
@@ -34,36 +35,53 @@ jobs:
           SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
           echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
           echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+
           SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager 2>/dev/null | sort | tail -n 1)"
+
           if [ -z "$SDKMANAGER" ]; then
             echo "::error::sdkmanager not found under $SDK_ROOT"
             exit 1
           fi
+
           yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses >/dev/null || true
+
           "$SDKMANAGER" --sdk_root="$SDK_ROOT" --install \
             "platform-tools" \
             "platforms;android-35" \
             "build-tools;35.0.0"
 
-      - name: Extract Android project ZIP
+      - name: Find and extract fixed Android project ZIP
         id: project
         shell: bash
         run: |
           set -euo pipefail
-          ZIP_FILE="MBoard-Android-Port-Fixed.zip"
-          if [ ! -f "$ZIP_FILE" ]; then
-            echo "::error::Upload $ZIP_FILE to the repository root."
+
+          # Search the whole repository, including subfolders.
+          ZIP_FILE="$(find . -type f -iname 'MBoard-Android-Port-Fixed*.zip' -print -quit)"
+
+          if [ -z "$ZIP_FILE" ]; then
+            echo "::error::Cannot find MBoard-Android-Port-Fixed.zip anywhere in the repository."
+            echo "ZIP files currently present:"
+            find . -type f -iname '*.zip' -print || true
+            echo "Upload the fixed ZIP to GitHub, then run this workflow again."
             exit 1
           fi
+
+          echo "Using ZIP: $ZIP_FILE"
+
           mkdir -p "$RUNNER_TEMP/mboard-source"
           unzip -q "$ZIP_FILE" -d "$RUNNER_TEMP/mboard-source"
+
           SETTINGS_FILE="$(find "$RUNNER_TEMP/mboard-source" -type f \
             \( -name settings.gradle -o -name settings.gradle.kts \) -print -quit)"
+
           if [ -z "$SETTINGS_FILE" ]; then
-            echo "::error::No Gradle settings file found in the ZIP."
+            echo "::error::No Gradle settings file found inside ZIP."
             exit 1
           fi
+
           PROJECT_DIR="$(dirname "$SETTINGS_FILE")"
+          echo "Project directory: $PROJECT_DIR"
           echo "dir=$PROJECT_DIR" >> "$GITHUB_OUTPUT"
 
       - name: Set up Gradle
